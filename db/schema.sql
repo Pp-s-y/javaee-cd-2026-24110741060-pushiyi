@@ -42,10 +42,16 @@ CREATE TABLE tb_order (
     status      TINYINT       NOT NULL DEFAULT 0 COMMENT '0 待收货 1 已完成 2 已取消',
     created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at DATETIME      DEFAULT NULL,
+    active_book_id BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN status IN (0,1) THEN book_id ELSE NULL END) STORED COMMENT '仅有效订单参与唯一约束',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_book (book_id),
     KEY idx_buyer (buyer_id),
     CONSTRAINT fk_order_book FOREIGN KEY (book_id) REFERENCES tb_textbook (id),
     CONSTRAINT fk_order_buyer FOREIGN KEY (buyer_id) REFERENCES tb_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='教材订单';
+
+-- R3：一本书只允许一个“有效订单”（status IN (0,1)）。
+-- MySQL 8 不支持 PostgreSQL 风格的“部分唯一索引”（CREATE UNIQUE INDEX ... WHERE ...），
+-- 故用生成列 active_book_id 实现：订单已取消(2)时该列为 NULL，MySQL 唯一索引允许多个 NULL，
+-- 等效于“仅有效订单对 book_id 唯一”。
+CREATE UNIQUE INDEX uk_book ON tb_order (active_book_id);
 

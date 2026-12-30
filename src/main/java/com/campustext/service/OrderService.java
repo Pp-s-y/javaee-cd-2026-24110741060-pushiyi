@@ -15,6 +15,16 @@ public class OrderService {
     private final OrderDao orderDao = new OrderDao();
     private final TextbookDao textbookDao = new TextbookDao();
 
+    /** 订单状态常量（与 tb_order.status 一致，避免魔法数字） */
+    public static final int ORDER_STATUS_PENDING = 0;   // 待收货
+    public static final int ORDER_STATUS_COMPLETED = 1; // 已完成
+    public static final int ORDER_STATUS_CANCELLED = 2; // 已取消
+
+    /** 教材状态常量（与 tb_textbook.status 一致） */
+    public static final int BOOK_STATUS_ON_SALE = 0;    // 在售
+    public static final int BOOK_STATUS_RESERVED = 1;   // 已预订
+    public static final int BOOK_STATUS_SOLD = 2;       // 已售出
+
     /**
      * 下单：一个事务里锁教材、校验三条业务规则、写订单、改教材状态。
      * R1 不能买自己发布的；R2 只能在售；R3 一本书只允许一个有效订单（库层 uk_book 兜底）。
@@ -29,14 +39,14 @@ public class OrderService {
                 if (book == null) {
                     throw new BusinessException("教材不存在或已下架");
                 }
-                if (book.getStatus() != 0) {
+                if (book.getStatus() != BOOK_STATUS_ON_SALE) {
                     throw new BusinessException("该教材当前不可下单（" + book.getStatusText() + "）");
                 }
                 if (book.getSellerId() == buyerId) {
                     throw new BusinessException("不能购买自己发布的教材");
                 }
                 long orderId = orderDao.insert(cn, bookId, buyerId, book.getPrice());
-                textbookDao.updateStatus(cn, bookId, 1);   // 在售 → 已预订
+                textbookDao.updateStatus(cn, bookId, BOOK_STATUS_RESERVED);   // 在售 → 已预订
                 cn.commit();
                 return orderId;
             } catch (RuntimeException | SQLException e) {
@@ -61,11 +71,11 @@ public class OrderService {
                 if (order == null || order.getBuyerId() != buyerId) {
                     throw new BusinessException("订单不存在或无权操作");
                 }
-                if (order.getStatus() != 0) {
+                if (order.getStatus() != ORDER_STATUS_PENDING) {
                     throw new BusinessException("订单状态不允许确认收货");
                 }
                 orderDao.finish(cn, orderId);
-                textbookDao.updateStatus(cn, order.getBookId(), 2);
+                textbookDao.updateStatus(cn, order.getBookId(), BOOK_STATUS_SOLD);
                 cn.commit();
             } catch (RuntimeException | SQLException e) {
                 cn.rollback();

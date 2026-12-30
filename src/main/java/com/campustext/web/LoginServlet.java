@@ -27,6 +27,7 @@ public class LoginServlet extends HttpServlet {
         try {
             User user = userService.login(username, password);
             HttpSession session = req.getSession(true);
+            session.setMaxInactiveInterval(1800); // 30 分钟会话超时
             session.setAttribute("user", user);
             String target = (String) session.getAttribute("redirectAfterLogin");
             session.removeAttribute("redirectAfterLogin");
